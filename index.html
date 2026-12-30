@@ -1,0 +1,119 @@
+<!DOCTYPE html><html lang="id"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no"><title>Kirana Tap Cube 3D</title><style>
+*{box-sizing:border-box;margin:0;font-family:"Trebuchet MS",system-ui,sans-serif}
+body{height:100dvh;overflow:hidden;background:radial-gradient(circle at 50% 35%,#38a5ff,#1747b5 60%,#0d2469);color:#fff;text-align:center}
+canvas{position:fixed;inset:0;width:100%;height:100%;touch-action:none}
+button{border:0;border-radius:16px;padding:11px 14px;font-weight:bold;font-size:15px;color:#fff;background:#ec3f93;box-shadow:0 4px 0 #9d1e5d}
+button:active{transform:translateY(3px);box-shadow:none}
+.y{background:#ffc526;color:#492b00;box-shadow:0 4px 0 #b77d00}
+#top,#bot{position:fixed;left:0;right:0;padding:10px;display:flex;gap:6px;justify-content:center;flex-wrap:wrap}
+#top{top:0;align-items:center}#bot{bottom:0}#info{flex:1;font-weight:bold}
+progress{width:100%;height:10px;accent-color:#ffc526}
+#ov{position:fixed;inset:0;background:#0d2469ee;overflow:auto;padding:16px;display:flex}
+#box{margin:auto;width:min(360px,100%);display:grid;gap:10px}
+#box img{width:min(220px,60%);margin:auto;border-radius:24px}
+.g{display:grid;grid-template-columns:repeat(5,1fr);gap:8px}
+.hide{display:none!important}
+#say{position:fixed;bottom:130px;left:10px;right:10px;display:flex;gap:8px;align-items:center;justify-content:center;pointer-events:none;font-weight:bold}
+</style></head><body><canvas id="c"></canvas><div id="top"></div><div id="say"></div><div id="bot"></div><div id="ov"><div id="box"></div></div><script>
+const $=i=>document.getElementById(i),KEY='kiranaCube1';
+const DEF={level:1,coins:200,stars:{},endless:1,daily:'',theme:0,themes:[0],sound:true,vib:true,inv:{hint:5,undo:5,bomb:2,hammer:2,shuffle:2,extra:2,freeze:2}};
+let S=structuredClone(DEF);try{Object.assign(S,JSON.parse(localStorage.getItem(KEY))||{})}catch(e){}
+const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}};
+const THEMES=[['Ceria',['#2384f5','#f23d45','#4ebd32','#9a45e8','#ffcb1f','#ff861c','#19c9d8','#f4519f']],['Permen',['#ff8fc0','#b99cff','#77d8ff','#8ee6b0','#ffd36e','#ff9f8a']],['Laut',['#087e8b','#1565c0','#26a69a','#5c6bc0','#29b6f6']]];
+const DIR=[[1,0,0],[-1,0,0],[0,1,0],[0,-1,0],[0,0,1],[0,0,-1]];
+function rng(s){return()=>{s=s+0x6D2B79F5|0;let t=Math.imul(s^s>>>15,1|s);t^=t+Math.imul(t^t>>>7,61|t);return((t^t>>>14)>>>0)/4294967296}}
+const key=(x,y,z)=>x+','+y+','+z;
+function clear(c,d,set){let[x,y,z]=c.p;const v=DIR[d];for(let i=1;i<12;i++)if(set.has(key(x+v[0]*i,y+v[1]*i,z+v[2]*i)))return false;return true}
+// Arah ditentukan mengikuti urutan pengeluaran, sehingga selalu ada solusi
+function assign(list,R){const set=new Set(list.map(c=>key(...c.p))),all=new Set(set),left=[...list];
+while(left.length){const opt=[];for(const c of left)for(let d=0;d<6;d++)if(clear(c,d,set))opt.push([c,d,R()+(clear(c,d,all)?0:.6)]);
+opt.sort((a,b)=>b[2]-a[2]);const[c,d]=opt[0];c.d=d;set.delete(key(...c.p));left.splice(left.indexOf(c),1)}}
+function solvable(list){const set=new Set(list.map(c=>key(...c.p)));let l=[...list],n=-1;while(l.length!==n){n=l.length;l=l.filter(c=>{if(!clear(c,c.d,set))return true;set.delete(key(...c.p));return false})}return!l.length}
+const cat=n=>n<=20?'Tutorial':n<=50?'Easy':n<=100?'Normal':n<=200?'Medium':n<=350?'Hard':'Expert';
+function make(n,seed){const R=rng(seed),[w,h,d]=n<=5?[2,2,2]:n<=20?[3,2,2]:n<=50?[3,3,3]:n<=100?[4,3,3]:n<=200?[4,4,3]:n<=350?[4,4,4]:n<=500?[5,4,4]:[5,5,5];
+const l=[];for(let x=0;x<w;x++)for(let y=0;y<h;y++)for(let z=0;z<d;z++)if(n<21||R()>.12)l.push({p:[x,y,z],o:[x-(w-1)/2,y-(h-1)/2,z-(d-1)/2],col:R()*40|0,fly:0});
+assign(l,R);return l}
+let G=null,yaw=.7,pitch=.55,zoom=1,faces=[],paused=true;
+let ac;function beep(f,t=.1){if(!S.sound)return;ac=ac||new AudioContext();const o=ac.createOscillator(),g=ac.createGain();o.frequency.value=f;g.gain.setValueAtTime(.15,ac.currentTime);g.gain.exponentialRampToValueAtTime(.001,ac.currentTime+t);o.connect(g).connect(ac.destination);o.start();o.stop(ac.currentTime+t)}
+const face=m=>`<svg width="54" height="54" viewBox="0 0 60 60"><circle cx="30" cy="30" r="29" fill="#ec3f93"/><ellipse cx="30" cy="34" rx="19" ry="20" fill="#ffd9bf"/><circle cx="23" cy="31" r="3.5" fill="#492b20"/><circle cx="37" cy="31" r="3.5" fill="#492b20"/><path d="${m?'M23 43Q30 50 37 43':'M23 46Q30 40 37 46'}" stroke="#9d1e3d" stroke-width="3" fill="none"/></svg>`;
+function say(t,happy=1){$('say').innerHTML=t?face(happy)+'<span>'+t+'</span>':''}
+function start(mode,n){const day=new Date().toLocaleDateString('sv'),seed=mode=='daily'?+day.replace(/-/g,''):mode=='endless'?n*977:n*131;
+const lv=mode=='daily'?120:n,l=make(lv,seed);if(!solvable(l))return start(mode,n+1);
+G={mode,n,day,cubes:l,total:l.length,moves:0,miss:0,limit:mode=='challenge'?l.length+5:0,time:mode=='time'?l.length*2+15:0,freeze:0,hist:[],hint:null,hammer:false,done:false};
+yaw=.7;pitch=.55;zoom=1;paused=false;$('ov').classList.add('hide');hud();say(mode=='classic'&&n==1?'Ketuk kubus berkedip. Geser untuk memutar.':'')}
+function hud(){if(!G)return;const out=G.total-G.cubes.filter(c=>!c.fly).length;
+$('top').innerHTML=`<button onclick="pause()">Jeda</button><div id="info">${G.mode=='daily'?'Puzzle harian':'Level '+G.n+' ('+cat(G.n)+')'}<br>Langkah ${G.moves}${G.limit?' / '+G.limit:''} ${G.time?' Waktu '+Math.ceil(G.time)+' dtk':''}<br>Kubus ${out} / ${G.total}</div><button onclick="cam()">Kamera</button><progress max="${G.total}" value="${out}"></progress>`;
+const names={hint:'Petunjuk',undo:'Undo',bomb:'Bom',hammer:'Palu',shuffle:'Acak'};if(G.limit)names.extra='+5 langkah';if(G.time)names.freeze='Bekukan';
+$('bot').innerHTML=Object.entries(names).map(([k,v])=>`<button class="${k=='hammer'&&G.hammer?'y':''}" onclick="power('${k}')">${v} ${S.inv[k]}</button>`).join('')}
+function cam(){yaw=.7;pitch=.55;zoom=1}
+const alive=()=>G.cubes.filter(c=>!c.fly);
+const snap=()=>G.hist.push(alive().map(c=>[c,c.d]));
+function remove(c){c.fly=.01;c.t=performance.now()}
+function power(k){if(paused||G.done)return;if(!S.inv[k])return say('Stok habis. Beli di Toko.',0);const a=alive(),set=new Set(a.map(c=>key(...c.p)));
+if(k=='hint'){G.hint=a.find(c=>clear(c,c.d,set))}
+if(k=='undo'){if(!G.hist.length)return;const h=G.hist.pop();h.forEach(([c,d])=>{c.d=d;c.fly=0});G.cubes=h.map(x=>x[0]);G.moves=Math.max(0,G.moves-1)}
+if(k=='bomb'){snap();a.sort(()=>Math.random()-.5).slice(0,3).forEach(remove);beep(70,.5)}
+if(k=='hammer'){G.hammer=!G.hammer;return hud()}
+if(k=='shuffle'){snap();assign(a,Math.random)}
+if(k=='extra')G.limit+=5;if(k=='freeze')G.freeze=15;
+S.inv[k]--;save();hud();check()}
+function tap(c){if(G.done)return;if(G.hammer){snap();remove(c);G.hammer=false;S.inv.hammer--;save()}else{const set=new Set(alive().map(c=>key(...c.p)));G.moves++;
+if(clear(c,c.d,set)){snap();remove(c);beep(520+Math.random()*200)}else{G.miss++;c.shake=performance.now();beep(130,.2);if(S.vib)navigator.vibrate?.(60)}}
+G.hint=null;say('');hud();check()}
+function check(){if(G.done)return;if(!alive().length)return win();if(G.limit&&G.moves>=G.limit)lose('Langkah habis')}
+function screen(h){paused=true;$('box').innerHTML=h;$('ov').classList.remove('hide')}
+const btn=(t,f,y='')=>`<button class="${y}" onclick="${f}">${t}</button>`;
+function win(){G.done=true;const{mode,n}=G,st=G.miss==0?3:G.miss<4?2:1;let coin=20+(G.miss?0:15);
+if(mode=='daily'){coin=S.daily==G.day?0:100;S.daily=G.day}
+if(mode=='classic'){S.stars[n]=Math.max(st,S.stars[n]||0);S.level=Math.max(S.level,n+1)}
+if(mode=='endless')S.endless=Math.max(S.endless,n+1);S.coins+=coin;save();beep(660,.2);setTimeout(()=>beep(880,.4),180);
+setTimeout(()=>screen(face(1).replace(/54/g,'110').replace('<svg','<svg style="margin:auto"')+`<h2>Hebat, selesai!</h2><h1>${'⭐'.repeat(st)}</h1><p>+${coin} koin</p>`+(mode=='daily'?'':btn('Level berikutnya',`start('${mode}',${n+1})`,'y'))+btn('Beranda','home()')),700)}
+function lose(t){G.done=true;beep(110,.6);const k=G.time?'freeze':'extra';screen(face(0)+`<h2>${t}</h2>`+btn('Coba lagi',`start('${G.mode}',${G.n})`,'y')+(S.inv[k]?btn('Pakai bantuan ('+S.inv[k]+')',`revive('${k}')`):'')+btn('Beranda','home()'))}
+function revive(k){S.inv[k]--;save();G.done=false;if(k=='extra')G.limit+=5;else G.time=20;resume()}
+function pause(){screen('<h2>Dijeda</h2>'+btn('Lanjut','resume()','y')+btn('Beranda','home()'))}
+function resume(){paused=false;$('ov').classList.add('hide');hud()}
+function home(){G=null;say('');$('top').innerHTML=$('bot').innerHTML='';
+screen(`<img src="assets/logo.jpg" alt="Kirana Tap Cube 3D"><p>${S.coins} koin, ${Object.values(S.stars).reduce((a,b)=>a+b,0)} bintang, level ${S.level}</p>`+btn('Main',`start('classic',S.level)`,'y')+btn('Challenge (batas langkah)',`start('challenge',S.level)`)+btn('Time Attack',`start('time',S.level)`)+btn('Endless',`start('endless',S.endless)`)+btn('Puzzle harian',`start('daily',1)`)+btn('Pilih level','levels(0)')+btn('Toko','shop()')+btn('Pengaturan','settings()')+'<small>KIRANA CANTIK, versi 01</small>')}
+function levels(p){let h='';for(let i=p*25+1;i<=p*25+25;i++)h+=i<=S.level?btn(i+'<br><small>'+'★'.repeat(S.stars[i]||0)+'</small>',`start('classic',${i})`):'<button disabled style="opacity:.35">'+i+'</button>';
+screen(`<h2>${cat(p*25+1)}</h2><div class="g">${h}</div>`+(p?btn('Sebelumnya',`levels(${p-1})`):'')+btn('Selanjutnya',`levels(${p+1})`)+btn('Beranda','home()','y'))}
+function shop(){const P={hint:40,undo:30,bomb:100,hammer:80,shuffle:60,extra:50,freeze:50},N={hint:'Petunjuk',undo:'Undo',bomb:'Bom',hammer:'Palu',shuffle:'Acak',extra:'+5 langkah',freeze:'Bekukan waktu'};
+screen(`<h2>Toko</h2><p>${S.coins} koin</p>`+Object.keys(P).map(k=>btn(`${N[k]} (punya ${S.inv[k]}): ${P[k]} koin`,`buy('${k}',${P[k]})`)).join('')+THEMES.map((t,i)=>btn(`Tema ${t[0]}: ${S.theme==i?'dipakai':S.themes.includes(i)?'pakai':'300 koin'}`,`theme(${i})`,'y')).join('')+btn('Beranda','home()'))}
+function buy(k,p){if(S.coins>=p){S.coins-=p;S.inv[k]++;save();beep(900)}shop()}
+function theme(i){if(!S.themes.includes(i)){if(S.coins<300)return;S.coins-=300;S.themes.push(i)}S.theme=i;save();shop()}
+function settings(){screen('<h2>Pengaturan</h2>'+btn('Suara: '+(S.sound?'aktif':'mati'),'S.sound=!S.sound;save();settings()')+btn('Getaran: '+(S.vib?'aktif':'mati'),'S.vib=!S.vib;save();settings()')+btn('Ekspor data','exp()')+'<label>Impor data <input type="file" accept=".json" onchange="imp(this.files[0])"></label>'+btn('Reset permainan',"this.textContent='Ketuk lagi untuk menghapus';this.onclick=reset")+btn('Beranda','home()','y'))}
+function exp(){const a=document.createElement('a');a.href='data:application/json,'+encodeURIComponent(JSON.stringify(S));a.download='kirana-save.json';a.click()}
+async function imp(f){try{const d=JSON.parse(await f.text());if(!(d.level>0&&d.inv&&d.stars&&Array.isArray(d.themes)&&THEMES[d.theme]))throw 0;S={...DEF,...d};save();home()}catch(e){alert('File data tidak valid')}}
+function reset(){S=structuredClone(DEF);save();home()}
+const cv=$('c'),x=cv.getContext('2d');let W,H;
+function size(){const r=Math.min(devicePixelRatio,2);W=innerWidth;H=innerHeight;cv.width=W*r;cv.height=H*r;x.setTransform(r,0,0,r,0,0)}onresize=size;size();
+function rot([a,b,c]){const X=a*Math.cos(yaw)+c*Math.sin(yaw),Z=c*Math.cos(yaw)-a*Math.sin(yaw);return[X,b*Math.cos(pitch)-Z*Math.sin(pitch),b*Math.sin(pitch)+Z*Math.cos(pitch)]}
+const add=(a,b,k=1)=>a.map((v,i)=>v+b[i]*k),cross=(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]];
+function poly(p,fill){x.beginPath();p.forEach((q,i)=>x[i?'lineTo':'moveTo'](...q));x.closePath();x.fillStyle=fill;x.fill()}
+let last=0;
+function draw(now){requestAnimationFrame(draw);const dt=Math.min((now-last)/1000,.1);last=now;x.clearRect(0,0,W,H);faces=[];if(!G)return;
+if(!paused&&!G.done&&G.time){if(G.freeze>0)G.freeze-=dt;else{const s=Math.ceil(G.time);G.time-=dt;if(G.time<=0){G.time=0;hud();lose('Waktu habis')}else if(Math.ceil(G.time)!=s)hud()}}
+const ext=Math.max(...G.cubes.map(c=>Math.hypot(...c.o)),1)+1,s=Math.min(W,H-230)/(ext*2)*zoom,P=v=>{const r=rot(v);return[W/2+r[0]*s,H/2-r[1]*s]};
+G.cubes.filter(c=>c.fly<1).map(c=>{if(c.fly)c.fly=(now-c.t)/450;let o=add(c.o,DIR[c.d],c.fly*c.fly*6);if(now-c.shake<300)o=add(o,DIR[c.d],Math.sin((now-c.shake)/25)*.08);return[c,o,rot(o)[2]]}).sort((a,b)=>a[2]-b[2]).forEach(([c,o])=>{
+x.globalAlpha=Math.max(0,1-c.fly);const col=THEMES[S.theme][1];
+DIR.forEach((n,i)=>{const light=rot(n);if(light[2]<=0.001)return;const u=DIR[(i+2)%6],v=cross(n,u),m=add(o,n,.48),at=(a,b)=>P(add(add(m,u,a),v,b));
+const q=[at(-.47,-.47),at(.47,-.47),at(.47,.47),at(-.47,.47)];poly(q,col[c.col%col.length]);
+const sh=light[1]*.3+light[2]*.25-.2;poly(q,sh>0?`rgba(255,255,255,${sh})`:`rgba(0,0,40,${-sh})`);
+if(c==G.hint||(G.n==1&&G.mode=='classic'&&clear(c,c.d,new Set(alive().map(k=>key(...k.p))))))poly(q,`rgba(255,255,255,${.35+.3*Math.sin(now/150)})`);
+const d=DIR[c.d],dot=d.reduce((a,k,j)=>a+k*n[j],0);
+if(!dot){const e=cross(n,d),A=(a,b)=>P(add(add(m,d,a),e,b));poly([A(.34,0),A(0,.27),A(0,.1),A(-.32,.1),A(-.32,-.1),A(0,-.1),A(0,-.27)],'#fff')}
+else{const ring=r=>[...Array(12)].map((_,k)=>at(r*Math.cos(k/1.91),r*Math.sin(k/1.91)));poly(ring(.22),'#fff');if(dot<0)poly(ring(.13),col[c.col%col.length])}
+if(!c.fly)faces.push([q,c])});
+if(c.fly){const p=P(o);x.fillStyle='#fff';for(let k=0;k<8;k++)x.fillRect(p[0]+Math.cos(k)*c.fly*s*1.5,p[1]+Math.sin(k)*c.fly*s*1.5,4,4)}x.globalAlpha=1})}
+const inside=(p,a,b)=>{let r=false;for(let i=0,j=p.length-1;i<p.length;j=i++){const[xi,yi]=p[i],[xj,yj]=p[j];if((yi>b)!=(yj>b)&&a<(xj-xi)*(b-yi)/(yj-yi)+xi)r=!r}return r};
+const pt=new Map();let moved=0,lastTap=0;
+cv.onpointerdown=e=>{cv.setPointerCapture(e.pointerId);if(!pt.size)moved=0;pt.set(e.pointerId,[e.clientX,e.clientY])};
+cv.onpointermove=e=>{const o=pt.get(e.pointerId);if(!o)return;const n=[e.clientX,e.clientY];
+if(pt.size==1){const dx=n[0]-o[0],dy=n[1]-o[1];moved+=Math.abs(dx)+Math.abs(dy);if(moved>8){yaw+=dx*.01;pitch=Math.max(-1.55,Math.min(1.55,pitch+dy*.01))}}
+else{const q=[...pt].find(p=>p[0]!=e.pointerId)[1],d=p=>Math.hypot(p[0]-q[0],p[1]-q[1]);zoom=Math.max(.5,Math.min(2.5,zoom*d(n)/(d(o)||1)));moved=99}pt.set(e.pointerId,n)};
+cv.onpointerup=e=>{pt.delete(e.pointerId);if(pt.size||moved>8||paused||!G)return;const f=[...faces].reverse().find(f=>inside(f[0],e.clientX,e.clientY));if(f)tap(f[1]);else{if(e.timeStamp-lastTap<300)cam();lastTap=e.timeStamp}};
+cv.onpointercancel=e=>pt.delete(e.pointerId);
+cv.onwheel=e=>zoom=Math.max(.5,Math.min(2.5,zoom-e.deltaY*.001));
+document.onvisibilitychange=()=>{if(document.hidden&&G&&!paused&&!G.done)pause()};
+if('serviceWorker'in navigator&&location.protocol.startsWith('http'))navigator.serviceWorker.register('sw.js');
+home();requestAnimationFrame(draw);
+</script></body></html>
